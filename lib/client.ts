@@ -1099,6 +1099,72 @@ export const documentRenditions = async (cmd: Command, path: string, opts: Docum
   };
 };
 
+/** What `document.searchable` made: the pages, those read, the lines laid, the turned pages left without text, and whether it wrote the PDF. */
+export type DocumentSearchableResult = { pages: number; read: number; lines: number; turned: number; written: boolean; producer: string };
+
+/**
+ * A scanned PDF's or a picture's searchable PDF, written by EMS into the node at `output` (created
+ * first by the caller, and synced after): its pages without text read and laid with invisible text
+ * where the words stand. A PDF whose pages carry text already is left alone, `written: false`.
+ */
+export const documentSearchable = async (
+  cmd: Command,
+  path: string,
+  output: string,
+  opts: { mimetype?: string; angle?: number; mirror?: boolean } = {},
+): Promise<DocumentSearchableResult> => {
+  const answer = await request(cmd, 'document.searchable', {
+    file: { path, angle: opts.angle ?? 0, mirror: opts.mirror ?? false, ...(opts.mimetype ? { mimetype: opts.mimetype } : {}) },
+    output: { path: output },
+  });
+  const raw = answer.result as { pages: number; read: number; lines: number; turned: number; pdf: { bytes: number } | null };
+  return { pages: raw.pages, read: raw.read, lines: raw.lines, turned: raw.turned, written: raw.pdf !== null, producer: producerOf(answer) };
+};
+
+/** One page `document.scan` made of a photo: where the page lay in it (null when it filled it), how it was turned, and its size in pixels. */
+export type ScannedPage = { corners: [number, number][] | null; turns: number; skew: number; width: number; height: number };
+
+/**
+ * Photos of pages as one scanned PDF, written by EMS into the node at `output` (created first by the
+ * caller, and synced after): each page found in its photo, flattened, stood up and evenly lit, in
+ * the order of `pictures`. The PDF has no text layer.
+ */
+export const documentScan = async (
+  cmd: Command,
+  pictures: { path: string; mimetype?: string; angle?: number; mirror?: boolean }[],
+  output: string,
+): Promise<{ pages: ScannedPage[]; producer: string }> => {
+  const answer = await request(cmd, 'document.scan', {
+    pages: pictures.map((picture) => ({
+      file: { path: picture.path, angle: picture.angle ?? 0, mirror: picture.mirror ?? false, ...(picture.mimetype ? { mimetype: picture.mimetype } : {}) },
+    })),
+    output: { path: output },
+  });
+  return { pages: (answer.result as { pages: ScannedPage[] }).pages, producer: producerOf(answer) };
+};
+
+/** A page of a PDF as `document.pages` reads it: blank or not, how much ink, and its barcodes top to bottom. */
+export type DocumentPageMarks = { blank: boolean; ink: number; barcodes: { format: string; text: string }[] };
+
+/** What each page of the PDF at `path` is (at most 500 read; `count` is all it has): for a batch scan's separator sheets and stickers. */
+export const documentPages = async (cmd: Command, path: string): Promise<{ count: number; pages: DocumentPageMarks[]; producer: string }> => {
+  const answer = await request(cmd, 'document.pages', { file: { path, mimetype: 'application/pdf' } });
+  const result = answer.result as { count: number; pages: DocumentPageMarks[] };
+  return { count: result.count, pages: result.pages, producer: producerOf(answer) };
+};
+
+/**
+ * Pages of the PDF at `path` copied into new PDFs, each part's `pages` (1-based, in that order) into
+ * the node at its `output` (created first by the caller, and synced after), as they are.
+ */
+export const documentSplit = async (cmd: Command, path: string, parts: { pages: number[]; output: string }[]): Promise<{ bytes: number[]; producer: string }> => {
+  const answer = await request(cmd, 'document.split', {
+    file: { path, mimetype: 'application/pdf' },
+    parts: parts.map((part) => ({ pages: part.pages, output: { path: part.output } })),
+  });
+  return { bytes: (answer.result as { parts: { bytes: number }[] }).parts.map((part) => part.bytes), producer: producerOf(answer) };
+};
+
 type VideoTranscodeOptions = {
   /** VFS path of the node whose bytes EMS writes (the caller creates it first and syncs it after). */
   output: string;

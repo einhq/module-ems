@@ -1100,7 +1100,7 @@ export const documentRenditions = async (cmd: Command, path: string, opts: Docum
 };
 
 /** What `document.searchable` made: the pages, those read, the lines laid, the turned pages left without text, and whether it wrote the PDF. */
-export type DocumentSearchableResult = { pages: number; read: number; lines: number; turned: number; written: boolean; producer: string };
+type DocumentSearchableResult = { pages: number; read: number; lines: number; turned: number; written: boolean; producer: string };
 
 /**
  * A scanned PDF's or a picture's searchable PDF, written by EMS into the node at `output` (created
@@ -1122,7 +1122,7 @@ export const documentSearchable = async (
 };
 
 /** One page `document.scan` made of a photo: where the page lay in it (null when it filled it), how it was turned, and its size in pixels. */
-export type ScannedPage = { corners: [number, number][] | null; turns: number; skew: number; width: number; height: number };
+type ScannedPage = { corners: [number, number][] | null; turns: number; skew: number; width: number; height: number };
 
 /**
  * Photos of pages as one scanned PDF, written by EMS into the node at `output` (created first by the

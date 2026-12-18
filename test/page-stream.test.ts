@@ -224,6 +224,24 @@ Deno.test({ name: 'page-stream', sanitizeResources: false, sanitizeOps: false },
       ems.pageLimit = Infinity;
     });
 
+    await t.step("a page started showing things as a group signs its browser in showing them so, and its nodes are the caller's", async () => {
+      await admin.execString('group-create family --gid 7800 && group-add-member family anna');
+      const anna = await testCtx.server.createShellClient({ username: 'anna', password: 'hunter2' });
+      try {
+        const shown = await anna.execJson<PageStream>(`show-as family '${at} page-stream start /dashboard-wall/Hall'`);
+        const node = await vfs.get(ADMIN_ACCESS, `${shown.path}.mp4`);
+        assertEquals([node.props.uid, node.props.mode & 0o777], [(await vfs.get<{ uid: number }>(ADMIN_ACCESS, '/etc/users/anna')).attrs.uid, 0o600]);
+        const put = ems.requests.findLast((request) => request.op === 'pages.put')!;
+        const signIn = await fetch(`${baseUrl}${new URL(String(put.body.url)).pathname}`, { redirect: 'manual' });
+        await signIn.body?.cancel();
+        const opened = `/var/sessions/session-${(signIn.headers.get('set-cookie') ?? '').split(';')[0].split('=')[1].split('.')[0]}`;
+        assertEquals((await vfs.get<{ access: { showAs?: number } }>(ADMIN_ACCESS, opened)).attrs.access.showAs, 7800);
+        await anna.execJson(`${at} page-stream stop ${shown.id}`);
+      } finally {
+        anna.close();
+      }
+    });
+
     await t.step('a page nobody reads for its idle seconds stops, nodes and all', async () => {
       const idle = await client.execJson<PageStream>(`${at} page-stream start /dashboard-wall/Kitchen --idle=1`);
       await settled(async () => !ems.pages.has(idle.id) && !(await vfs.exists(ADMIN_ACCESS, `${idle.path}.mp4`)), 'the idle page stops');

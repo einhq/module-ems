@@ -1,6 +1,7 @@
 /**
  * A page of this EiN as live video for a screen: the media service opens the page in a browser of
- * its own, signed in once with a page ticket as whoever asked, read-only, and encodes what it shows
+ * its own, signed in once with a page ticket as whoever asked, read-only and with every private
+ * group off (`group-use`), since a screen is seen by whoever is near it, and encodes what it shows
  * as H.264 (EMS's `pages`) into two stream nodes made for it, `/tmp/page-streams/<id>.mp4`
  * (fragmented MP4, a Cast player's) and `.ts` (MPEG-TS, a DLNA screen's), whoever asked's alone,
  * which `ems-files` grants it for writing for as long as the page runs. A reader joins either at
@@ -23,7 +24,7 @@
  * whoever opens it in. The streams are kept in this process's memory.
  */
 
-import { type Access, ADMIN_ACCESS, type Command, type ModuleDevices, readSystemSettings, type ServedFile } from '@ein/client';
+import { type Access, ADMIN_ACCESS, type Command, type ModuleDevices, readSystemSettings, type ServedFile, withoutShowAs, withPrivateGroupsOff } from '@ein/client';
 import { deletePage, EmsBusyError, emsInstance, EmsUnavailableError, listPages, pageMessage, pageState, pressPageKeys, putPage } from './client.ts';
 import { endRunning, forRunning } from './files.ts';
 import type { EmsInstance } from './instances.ts';
@@ -36,7 +37,7 @@ type PageStreamOptions = {
   fps?: number;
   /** Seconds without a reader after which it stops, `DEFAULT_IDLE_SECONDS` when absent. */
   idle?: number;
-  /** Whose the page is: whoever asked, by default the command's caller. */
+  /** Whose the page is: whoever asked, by default the command's caller; it is read with their private groups off. */
   access?: Access;
 };
 
@@ -152,13 +153,17 @@ const readersOf = async (stream: Pick<Held, 'vfs' | 'path'>): Promise<number> =>
 
 /**
  * Stream the page at `route` (`/dashboard-wall/Kitchen`) as it shows to `opts.access`, the caller
- * by default. Answers once the media service has its first picture; the page itself may still be
- * loading then. When the media service streams as many pages as it may, the streams of the same
- * person that nobody reads make room: a new one replaces one left behind.
+ * by default, with every private group off, and as a group sees it where that access shows things
+ * so (`show-as`). Answers once the media service has its first picture;
+ * the page itself may still be loading then. When the media service streams as many pages as it
+ * may, the streams of the same person that nobody reads make room: a new one replaces one left behind.
  */
 export const startPageStream = async (cmd: Command, route: string, opts: PageStreamOptions = {}): Promise<PageStream> => {
   const devices = devicesOf(cmd);
-  const access = opts.access ?? cmd.access;
+  const access = withPrivateGroupsOff(opts.access ?? cmd.access);
+  // The page shows things as `access` does, as a group sees them where it shows things so
+  // (`Access.showAs`); its stream nodes are its account's, which reads them.
+  const own = withoutShowAs(access);
   const origin = pageOrigin(await readSystemSettings(cmd.sys.vfs));
   const instance = await pagesInstance(cmd);
   const id = `page-${crypto.randomUUID().replaceAll('-', '').slice(0, 16)}`;
@@ -168,7 +173,7 @@ export const startPageStream = async (cmd: Command, route: string, opts: PageStr
     ...(opts.fps !== undefined ? { fps: opts.fps } : {}),
   };
   const vfs = cmd.sys.vfs;
-  const stem = await makeNodes(vfs, access, id, route);
+  const stem = await makeNodes(vfs, own, id, route);
   const slot = `pages/${id}`;
   // The page's sign-ins, whose sessions end with the stream: one, or two when the first put made room.
   const signIns: string[] = [];
@@ -184,7 +189,7 @@ export const startPageStream = async (cmd: Command, route: string, opts: PageStr
       output: { mp4: { path: `${stem}.mp4` }, ts: { path: `${stem}.ts` } },
     };
     // The nodes are granted as whoever asked, whose they are.
-    const granted = await forRunning({ sys: cmd.sys, access }, instance.url, slot, spec);
+    const granted = await forRunning({ sys: cmd.sys, access: own }, instance.url, slot, spec);
     if (!granted) throw new EmsUnavailableError(`ems: pages: ems-files serves no files (CFG_EMS_FILES_ADDRESS, the ems-files service)`);
     try {
       await putPage(cmd, instance, id, granted.body, granted.headers);
@@ -208,10 +213,10 @@ export const startPageStream = async (cmd: Command, route: string, opts: PageStr
     await endSignIns();
     throw error;
   }
-  const hls = new LiveHls(() => vfs.open(access, `${stem}.ts`, { mode: 'r' }));
+  const hls = new LiveHls(() => vfs.open(own, `${stem}.ts`, { mode: 'r' }));
   const files = devices.serveFiles(async (name): Promise<ServedFile | undefined> => {
     if (name !== 'screen.mp4') return await hls.get(name);
-    const handle = await vfs.open(access, `${stem}.mp4`, { mode: 'r' });
+    const handle = await vfs.open(own, `${stem}.mp4`, { mode: 'r' });
     return { body: screenMp4(handle, REMOTE_SECONDS), type: 'video/mp4' };
   });
   const stream: Held = {
@@ -224,7 +229,7 @@ export const startPageStream = async (cmd: Command, route: string, opts: PageStr
     startedAt: Date.now(),
     instance,
     vfs,
-    access,
+    access: own,
     idle: opts.idle ?? DEFAULT_IDLE_SECONDS,
     lastRead: Date.now(),
     end: () => {

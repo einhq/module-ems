@@ -9,8 +9,9 @@
  *   page-stream state <id>
  *   page-stream message <id> <json>
  *
- * `start` opens the page in the media service's browser as the caller sees it, read-only, and
- * answers where its stream is: the stream nodes `<path>.mp4` (fragmented MP4, for a Cast player)
+ * `start` opens the page in the media service's browser as the caller sees it, read-only and with
+ * every private group off (a screen is seen by whoever is near it), and answers where its stream
+ * is: the stream nodes `<path>.mp4` (fragmented MP4, for a Cast player)
  * and `<path>.ts` (MPEG-TS, for a DLNA screen), the caller's alone, which a screen reads with a file
  * ticket; and `remote` (an MP4 whose header says it lasts a day, which Chrome hands a screen near
  * it) and the live HLS playlist `hls` (which Safari hands an AirPlay screen), which anyone with the

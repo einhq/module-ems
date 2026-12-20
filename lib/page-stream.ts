@@ -1,7 +1,7 @@
 /**
  * A page of this EiN as live video for a screen: the media service opens the page in a browser of
- * its own, signed in once with a page ticket as whoever asked, read-only and with every private
- * group off (`group-use`), since a screen is seen by whoever is near it, and encodes what it shows
+ * its own, signed in once with a page ticket as whoever asked, read-only and not seeing hidden
+ * nodes (`hidden`), since a screen is seen by whoever is near it, and encodes what it shows
  * as H.264 (EMS's `pages`) into two stream nodes made for it, `/tmp/page-streams/<id>.mp4`
  * (fragmented MP4, a Cast player's) and `.ts` (MPEG-TS, a DLNA screen's), whoever asked's alone,
  * which `ems-files` grants it for writing for as long as the page runs. A reader joins either at
@@ -24,7 +24,7 @@
  * whoever opens it in. The streams are kept in this process's memory.
  */
 
-import { type Access, ADMIN_ACCESS, type Command, type ModuleDevices, readSystemSettings, type ServedFile, withoutShowAs, withPrivateGroupsOff } from '@ein/client';
+import { type Access, ADMIN_ACCESS, type Command, type ModuleDevices, readSystemSettings, type ServedFile, withoutHidden, withoutShowAs } from '@ein/client';
 import { deletePage, EmsBusyError, emsInstance, EmsUnavailableError, listPages, pageMessage, pageState, pressPageKeys, putPage } from './client.ts';
 import { endRunning, forRunning } from './files.ts';
 import type { EmsInstance } from './instances.ts';
@@ -37,7 +37,7 @@ type PageStreamOptions = {
   fps?: number;
   /** Seconds without a reader after which it stops, `DEFAULT_IDLE_SECONDS` when absent. */
   idle?: number;
-  /** Whose the page is: whoever asked, by default the command's caller; it is read with their private groups off. */
+  /** Whose the page is: whoever asked, by default the command's caller; it is read not seeing hidden nodes. */
   access?: Access;
 };
 
@@ -153,14 +153,14 @@ const readersOf = async (stream: Pick<Held, 'vfs' | 'path'>): Promise<number> =>
 
 /**
  * Stream the page at `route` (`/dashboard-wall/Kitchen`) as it shows to `opts.access`, the caller
- * by default, with every private group off, and as a group sees it where that access shows things
+ * by default, not seeing hidden nodes, and as a group sees it where that access shows things
  * so (`show-as`). Answers once the media service has its first picture;
  * the page itself may still be loading then. When the media service streams as many pages as it
  * may, the streams of the same person that nobody reads make room: a new one replaces one left behind.
  */
 export const startPageStream = async (cmd: Command, route: string, opts: PageStreamOptions = {}): Promise<PageStream> => {
   const devices = devicesOf(cmd);
-  const access = withPrivateGroupsOff(opts.access ?? cmd.access);
+  const access = withoutHidden(opts.access ?? cmd.access);
   // The page shows things as `access` does, as a group sees them where it shows things so
   // (`Access.showAs`); its stream nodes are its account's, which reads them.
   const own = withoutShowAs(access);

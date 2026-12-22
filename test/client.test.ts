@@ -17,6 +17,8 @@ import {
   deleteWatch,
   detectFaces,
   detectVideoFaces,
+  documentAssemble,
+  documentThumbnails,
   dropClip,
   embedImage,
   embedImageText,
@@ -239,6 +241,27 @@ Deno.test('fingerprint and extractText translate field names', async () => {
     assertEquals(stub.requests[0].body, { file: { path: '/f/a.jpg', angle: 90, mirror: true, mimetype: 'image/jpeg' } });
     assertEquals(await extractText(cmd, '/f/a.pdf', 'application/pdf'), { text: 'hello world', pages: 2, method: 'pdf-text', wordCount: 2 });
     assertEquals(stub.requests[1].body, { file: { path: '/f/a.pdf', mimetype: 'application/pdf' } });
+  } finally {
+    await stub.close();
+  }
+});
+
+Deno.test('documentAssemble names each PDF and the pages taken of it, documentThumbnails says how to read its sheet', async () => {
+  const sheet = { count: 2, tile: { width: 170, height: 240 }, columns: 2, rows: 1, pages: [{ width: 170, height: 240 }, { width: 170, height: 120 }] };
+  const stub = startStubEms({
+    ops: {
+      'document.assemble': { result: { path: 'x', pages: 2, bytes: 9 }, producer: 'pypdfium2/5' },
+      'document.thumbnails': { result: { path: 'x', width: 340, height: 240, bytes: 9, ...sheet }, producer: 'pypdfium2/5+magick/7' },
+    },
+  });
+  try {
+    const { cmd } = makeCmd({ CFG_EMS_URL: stub.url });
+    const pages = [{ document: 1, page: 3, turn: 90 as const }, { document: 0, page: 1, turn: 0 as const }];
+    assertEquals(await documentAssemble(cmd, ['/f/a.pdf', '/f/b.pdf'], pages, '/f/c.pdf'), { pages: 2, producer: 'pypdfium2/5' });
+    const file = (path: string) => ({ file: { path, mimetype: 'application/pdf' } });
+    assertEquals(stub.requests[0].body, { documents: [file('/f/a.pdf'), file('/f/b.pdf')], pages, output: { path: '/f/c.pdf' } });
+    assertEquals(await documentThumbnails(cmd, '/f/a.pdf', '/f/a.pdf/pages.avif'), { ...sheet, producer: 'pypdfium2/5+magick/7' });
+    assertEquals(stub.requests[1].body, { ...file('/f/a.pdf'), output: { path: '/f/a.pdf/pages.avif', format: 'avif' } });
   } finally {
     await stub.close();
   }

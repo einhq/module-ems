@@ -1165,6 +1165,47 @@ export const documentSplit = async (cmd: Command, path: string, parts: { pages: 
   return { bytes: (answer.result as { parts: { bytes: number }[] }).parts.map((part) => part.bytes), producer: producerOf(answer) };
 };
 
+/**
+ * A PDF of the pages named, in the order named, written by EMS into the node at `output` (created
+ * first by the caller, and synced after): each a page of one of the PDFs `documents` (by its index),
+ * from 1, turned `turn` degrees clockwise from how it stands, and otherwise copied as it is.
+ */
+export const documentAssemble = async (
+  cmd: Command,
+  documents: string[],
+  pages: { document: number; page: number; turn: 0 | 90 | 180 | 270 }[],
+  output: string,
+): Promise<{ pages: number; producer: string }> => {
+  const answer = await request(cmd, 'document.assemble', {
+    documents: documents.map((path) => ({ file: { path, mimetype: 'application/pdf' } })),
+    pages,
+    output: { path: output },
+  });
+  return { pages: (answer.result as { pages: number }).pages, producer: producerOf(answer) };
+};
+
+/** How to read a sheet of a PDF's pages: page `i`, from 0, is at the top left of tile `i`, row by row, in the size `pages` gives it. */
+export type DocumentThumbnails = {
+  /** The PDF's pages; a sheet holds its first 500. */
+  count: number;
+  tile: { width: number; height: number };
+  columns: number;
+  rows: number;
+  pages: { width: number; height: number }[];
+  producer: string;
+};
+
+/** The pages of the PDF at `path` drawn small on one AVIF sheet, each fitted into `tile` pixels, written by EMS into the node at `output`. */
+export const documentThumbnails = async (cmd: Command, path: string, output: string, tile?: number): Promise<DocumentThumbnails> => {
+  const answer = await request(cmd, 'document.thumbnails', {
+    file: { path, mimetype: 'application/pdf' },
+    output: { path: output, format: 'avif' },
+    ...(tile !== undefined ? { tile } : {}),
+  });
+  const { count, tile: drawn, columns, rows, pages } = answer.result as Omit<DocumentThumbnails, 'producer'>;
+  return { count, tile: drawn, columns, rows, pages, producer: producerOf(answer) };
+};
+
 type VideoTranscodeOptions = {
   /** VFS path of the node whose bytes EMS writes (the caller creates it first and syncs it after). */
   output: string;

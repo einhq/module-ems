@@ -972,6 +972,22 @@ export const deblur = async (
   return restored(await request(cmd, 'image.deblur', body, restoreCall(call)), opts.output);
 };
 
+/**
+ * A black-and-white picture in colours a model guesses (`image.colorize`, DDColor), its own light and
+ * detail kept; `strength` blends with the colours it has. `angle` is the picture's turn, which tells
+ * the model which way is up: the output is as stored.
+ */
+export const colorize = async (
+  cmd: Command,
+  path: string,
+  opts: RestoreOutput & { angle?: number; strength?: number },
+  call: RestoreCallOptions = {},
+): Promise<RestoredPicture> => {
+  const body: Record<string, unknown> = { file: fileRef(path, opts.angle), output: outputBody(opts) };
+  if (opts.strength !== undefined) body.strength = opts.strength;
+  return restored(await request(cmd, 'image.colorize', body, restoreCall(call)), opts.output);
+};
+
 /** One edit of a picture, as an XMP history event: `edited`, when (ISO 8601), by what and how. */
 export type PictureEdit = { action: string; when?: string; softwareAgent?: string; parameters?: string; changed?: string };
 

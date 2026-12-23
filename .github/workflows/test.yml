@@ -7,7 +7,17 @@ name: test
 
 on:
   push:
+    # Forgejo's record of what GitHub got: a release checked as main, and GitHub's snapshot of it.
+    branches-ignore: [public, published]
+    tags: ['**']
   pull_request:
+
+# A release reaches main and its tag in one push. The runs of a commit go one at a time, main's first,
+# and the tag's run ends at once when main's passed. A later push to main leaves the runs of the
+# commits before it to finish, so each has a result of its own; one to a session's branch cancels them.
+concurrency:
+  group: test-${{ startsWith(github.ref, 'refs/heads/wt/') && github.ref || github.sha }}
+  cancel-in-progress: ${{ startsWith(github.ref, 'refs/heads/wt/') }}
 
 jobs:
   test:
@@ -17,24 +27,44 @@ jobs:
       # so there a read-only token in the organisation's secrets reads them; on GitHub they are public.
       TOKEN: ${{ secrets.CORE_TOKEN || github.token }}
     steps:
+      # Only a pass that is found counts: when main's run failed or was cancelled, or its result cannot
+      # be read, the tag's commit is checked in full. On GitHub, which numbers its workflows, it always is.
+      - name: Look for main's pass of a tag's commit
+        id: main
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          passes=$(curl -fsS --retry 3 -H "Authorization: token $TOKEN" "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$GITHUB_SHA&ref=refs/heads/main&status=success" |
+            jq '[.workflow_runs[] | select(.workflow_id == "test.yml")] | length') || passes=0
+          echo "$GITHUB_SHA: ${passes:-0} passes on main"
+          if [ "${passes:-0}" -gt 0 ]; then echo passed=true >> "$GITHUB_OUTPUT"; fi
       - name: Check out core
+        if: steps.main.outputs.passed != 'true'
         uses: actions/checkout@v4
         with:
           repository: ${{ github.repository_owner }}/core
           token: ${{ env.TOKEN }}
       - name: Check out the module
+        if: steps.main.outputs.passed != 'true'
         uses: actions/checkout@v4
         with:
           path: modules/ems
       - name: Install Deno
+        if: steps.main.outputs.passed != 'true'
         uses: ./.github/actions/deno
       - name: Format
+        if: steps.main.outputs.passed != 'true'
         run: deno fmt --check modules/ems
       - name: Lint
+        if: steps.main.outputs.passed != 'true'
         run: deno lint modules/ems
       - name: Check out its dependencies
+        if: steps.main.outputs.passed != 'true'
         run: deno run -A scripts/module-deps.ts modules/ems
       - name: Type-check
+        if: steps.main.outputs.passed != 'true'
         run: deno run -A scripts/check-module.ts modules/ems
       - name: Test
+        if: steps.main.outputs.passed != 'true'
         run: deno test --allow-all --parallel modules/ems

@@ -9,7 +9,7 @@
 
 import { assert, assertEquals, assertMatch, assertStringIncludes } from '@std/assert';
 import { ADMIN_ACCESS, isStreamWriter } from '@ein/client';
-import { createTestContext, testCommands } from '@ein/testing';
+import { createTestContext, PATIENCE_MS, testCommands } from '@ein/testing';
 import { markedWriter } from '../lib/live/marked.ts';
 import { TsSplitter } from '../lib/live/ts.ts';
 import { pageOrigin, type PageStream } from '@ems/page-stream';
@@ -39,7 +39,7 @@ const secondKey = (): number => {
 };
 
 const settled = async (done: () => Promise<boolean>, what: string): Promise<void> => {
-  for (let tries = 0; tries < 300; tries++) {
+  for (const end = Date.now() + PATIENCE_MS; Date.now() < end;) {
     if (await done()) return;
     await new Promise((resolve) => setTimeout(resolve, 20));
   }

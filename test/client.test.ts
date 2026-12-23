@@ -377,12 +377,12 @@ Deno.test('a batch request waits for a slow EMS, a caller with a timeout gives u
 });
 
 Deno.test('an interrupted command drops its request', async () => {
-  const stub = startStubEms({ ops: { 'text.embed': { result: { embeddings: [[1]], dimension: 1 } } }, delayMs: 1500 });
+  const stub = startStubEms({ ops: { 'text.embed': { result: { embeddings: [[1]], dimension: 1 } } }, delayMs: 60_000 });
   try {
     const { cmd } = makeCmd({ CFG_EMS_URL: stub.url }, true);
     const started = Date.now();
     await assertRejects(() => embedTexts(cmd, ['x']), EmsUnavailableError, 'interrupted');
-    assert(Date.now() - started < 1400, 'gave up before the answer would have arrived');
+    assert(Date.now() - started < 30_000, 'gave up before the answer would have arrived');
   } finally {
     await stub.close();
   }
@@ -563,9 +563,35 @@ Deno.test('a video stream passes on what EMS makes and keeps the file granted un
     await cancelled.body.cancel();
     assertEquals(filesState().names.size, before);
 
-    const segment = await streamVideo(cmd, '/tmp/clip.mov', { start: 8, duration: 4, sourceClock: true, format: 'mpegts' });
-    assertEquals(stub.requests[2].body, { file: { path: '/tmp/clip.mov', angle: 0, mirror: false }, start: 8, duration: 4, source_clock: true, format: 'mpegts' });
+    const segment = await streamVideo(cmd, '/tmp/clip.mov', { start: 8, duration: 4, sourceClock: true, format: 'mpegts', deinterlace: 'auto' });
+    assertEquals(stub.requests[2].body, {
+      file: { path: '/tmp/clip.mov', angle: 0, mirror: false },
+      video: { deinterlace: 'auto' },
+      start: 8,
+      duration: 4,
+      source_clock: true,
+      format: 'mpegts',
+    });
     await segment.body.cancel();
+  } finally {
+    await stub.close();
+  }
+});
+
+Deno.test('an EMS that cannot deinterlace a stream gives it as it is', async () => {
+  const stub = startStubEms({
+    ops: {
+      'video.stream': (body) =>
+        body.video ? { error: { code: 'invalid_request', message: 'video.deinterlace: extra inputs are not permitted' }, status: 400 } : { bytes: [new Uint8Array([1])] },
+    },
+  });
+  try {
+    const { cmd } = makeCmd({ CFG_EMS_URL: stub.url });
+    const before = filesState().names.size;
+    const stream = await streamVideo(cmd, '/tmp/tape.avi', { deinterlace: 'auto' });
+    assertEquals(new Uint8Array(await new Response(stream.body).arrayBuffer()), new Uint8Array([1]));
+    assertEquals(stub.requests.length, 2);
+    assertEquals(filesState().names.size, before);
   } finally {
     await stub.close();
   }

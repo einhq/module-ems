@@ -1339,6 +1339,8 @@ type VideoStreamOptions = {
   box?: { width?: number; height?: number };
   /** The most frames a second; a faster source is thinned. */
   fps?: number;
+  /** As for `transcodeVideo`. */
+  deinterlace?: boolean | 'auto';
   /** AAC bitrate, or `null` to drop the sound. Absent means EMS's default. */
   audioBitrate?: string | null;
   /** ffmpeg's name for the source's picture codec, as for `transcodeVideo`. */
@@ -1362,7 +1364,13 @@ export const streamVideo = async (cmd: Command, path: string, opts: VideoStreamO
   const op = 'video.stream';
   const instance = await emsInstance(cmd);
   const request: Record<string, unknown> = { file: fileRef(path, opts.angle ?? 0, opts.mirror ?? false) };
-  if (opts.box || opts.fps !== undefined) request.video = { ...(opts.box ? { box: opts.box } : {}), ...(opts.fps !== undefined ? { fps: opts.fps } : {}) };
+  if (opts.box || opts.fps !== undefined || opts.deinterlace) {
+    request.video = {
+      ...(opts.box ? { box: opts.box } : {}),
+      ...(opts.fps !== undefined ? { fps: opts.fps } : {}),
+      ...(opts.deinterlace ? { deinterlace: opts.deinterlace } : {}),
+    };
+  }
   if (opts.audioBitrate === null) request.audio = null;
   else if (opts.audioBitrate) request.audio = { bitrate: opts.audioBitrate };
   if (opts.start) request.start = opts.start;
@@ -1388,6 +1396,8 @@ export const streamVideo = async (cmd: Command, path: string, opts: VideoStreamO
     }
   } catch (error) {
     await files.release();
+    // EMS 0.6.10 and before knows no `deinterlace` for a stream and refuses the request that has it.
+    if (opts.deinterlace && error instanceof EmsError && error.code === 'invalid_request') return await streamVideo(cmd, path, { ...opts, deinterlace: undefined });
     throw error;
   }
   const reader = response.body.getReader();

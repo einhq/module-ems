@@ -246,6 +246,11 @@ export const startStubEms = (options: StubOptions = {}): StubEms => {
     // The signal also fires once an answer is sent, so only an abort during the delay is a hang-up.
     const delay = async (op: string) => {
       if (!options.delayMs) return;
+      // Hung up while its body was read: the signal does not fire again.
+      if (req.signal.aborted) {
+        hungUp.push(op);
+        return;
+      }
       await new Promise<void>((resolve) => {
         const timer = setTimeout(() => {
           req.signal.removeEventListener('abort', hangUp);

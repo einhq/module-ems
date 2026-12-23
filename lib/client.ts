@@ -988,6 +988,21 @@ export const colorize = async (
   return restored(await request(cmd, 'image.colorize', body, restoreCall(call)), opts.output);
 };
 
+/**
+ * A small picture 2 or 4 times as wide and high (`image.upscale`, RealESRNet): the answer's size is
+ * the enlarged picture's. EMS enlarges no picture longer than 2048 pixels.
+ */
+export const upscale = async (
+  cmd: Command,
+  path: string,
+  opts: RestoreOutput & { scale?: 2 | 4 },
+  call: RestoreCallOptions = {},
+): Promise<RestoredPicture> => {
+  const body: Record<string, unknown> = { file: fileRef(path), output: outputBody(opts) };
+  if (opts.scale !== undefined) body.scale = opts.scale;
+  return restored(await request(cmd, 'image.upscale', body, restoreCall(call)), opts.output);
+};
+
 /** One edit of a picture, as an XMP history event: `edited`, when (ISO 8601), by what and how. */
 export type PictureEdit = { action: string; when?: string; softwareAgent?: string; parameters?: string; changed?: string };
 
@@ -1201,7 +1216,7 @@ export const documentAssemble = async (
 };
 
 /** How to read a sheet of a PDF's pages: page `i`, from 0, is at the top left of tile `i`, row by row, in the size `pages` gives it. */
-export type DocumentThumbnails = {
+type DocumentThumbnails = {
   /** The PDF's pages; a sheet holds its first 500. */
   count: number;
   tile: { width: number; height: number };
@@ -1233,7 +1248,12 @@ type VideoTranscodeOptions = {
   /** AV1 quality (0–63, lower is better) and SVT-AV1 speed (0–13); EMS maps them onto NVENC. */
   quality?: number;
   speed?: number;
-  deinterlace?: boolean;
+  /** `auto` deinterlaces the frames that look interlaced, whatever the file says of itself. */
+  deinterlace?: boolean | 'auto';
+  /** Lessen grain and noise, above 0 and at most 1. */
+  denoise?: number;
+  /** Take the shake out of a film or a hand-held recording. */
+  steady?: boolean;
   /** AAC bitrate, or `null` to drop the sound. Absent means EMS's default. */
   audioBitrate?: string | null;
   clip?: { start?: number; duration?: number };
@@ -1261,7 +1281,12 @@ type VideoTranscodeResult = {
  * of at its budget comes back as an `EmsError` with code `refused`, permanent — see
  * `generations`' `cpuBudget` for what to record beside it.
  */
-export const transcodeVideo = async (cmd: Command, path: string, opts: VideoTranscodeOptions): Promise<VideoTranscodeResult> => {
+export const transcodeVideo = async (
+  cmd: Command,
+  path: string,
+  opts: VideoTranscodeOptions,
+  call: Pick<RestoreCallOptions, 'onProgress'> = {},
+): Promise<VideoTranscodeResult> => {
   const body: Record<string, unknown> = {
     file: { ...fileRef(path, opts.angle ?? 0, opts.mirror ?? false), ...(opts.mimetype ? { mimetype: opts.mimetype } : {}) },
     output: { path: opts.output, format: 'mp4' },
@@ -1269,14 +1294,16 @@ export const transcodeVideo = async (cmd: Command, path: string, opts: VideoTran
       ...(opts.box ? { box: opts.box } : {}),
       ...(opts.quality !== undefined ? { quality: opts.quality } : {}),
       ...(opts.speed !== undefined ? { speed: opts.speed } : {}),
-      ...(opts.deinterlace ? { deinterlace: true } : {}),
+      ...(opts.deinterlace ? { deinterlace: opts.deinterlace } : {}),
+      ...(opts.denoise !== undefined ? { denoise: opts.denoise } : {}),
+      ...(opts.steady ? { steady: true } : {}),
     },
   };
   if (opts.audioBitrate === null) body.audio = null;
   else if (opts.audioBitrate) body.audio = { bitrate: opts.audioBitrate };
   if (opts.clip) body.clip = opts.clip;
   if (opts.sourceCodec) body.hints = { source_codec: opts.sourceCodec };
-  const answer = await request(cmd, 'video.transcode', body);
+  const answer = await request(cmd, 'video.transcode', body, call.onProgress ? { onProgress: call.onProgress } : {});
   const raw = answer.result as {
     width: number | null;
     height: number | null;

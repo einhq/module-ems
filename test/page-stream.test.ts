@@ -111,7 +111,7 @@ Deno.test({ name: 'page-stream', sanitizeResources: false, sanitizeOps: false },
       const second = secondKey();
       await ts.write(TS.subarray(0, second));
       const { uid } = (await client.execJson<{ attrs: { uid: number } }>('stat /etc/users/anna')).attrs;
-      const ticket = await devices.fileTicket({ ...ADMIN_ACCESS, uid }, `${stream.path}.ts`);
+      const ticket = await devices.fileTicket({ uid, gid: uid, gids: [uid] }, `${stream.path}.ts`);
       const read = await fetch(`${baseUrl}/file${stream.path}.ts?ticket=${ticket}`);
       assertEquals(read.headers.get('content-type'), 'video/mp2t');
       const reader = read.body!.getReader();

@@ -20,12 +20,14 @@
  * EiN's thread starts (`more`), until there are `sessions` of them; from then on to the one with
  * the fewest. Neither side lets more than `WINDOW` bytes of a connection wait on the other.
  *
- * On EiN's thread this file only says where it is: files-server.ts starts a worker by that URL.
+ * On EiN's thread this file only says where it is: files-server.ts starts a worker by that URL,
+ * which is the staged copy a `#!ts` bin was loaded with. That copy keeps type-only imports as
+ * written, and a relative one has nothing to resolve against where a worker is type-checked, as
+ * under `deno test`: nothing a worker here reaches has a relative one.
  */
 
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import tls from 'node:tls';
-import type { Pem } from './files-cert.ts';
 
 export const LISTEN_URL = import.meta.url;
 
@@ -35,6 +37,9 @@ export const WINDOW = 1024 * 1024;
 const CHUNK = 64 * 1024;
 
 const HANDSHAKE_MS = 10_000;
+
+/** A certificate and its private key, both PEM. */
+export type Pem = { cert: string; key: string };
 
 /** How a connection proves it is the media service's: the secret, or the client certificate. */
 export type Auth = { secret: string } | { tls: { server: Pem; client: string } };

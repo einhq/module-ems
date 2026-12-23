@@ -6,18 +6,23 @@
  * from the header, or TLS with the server's certificate pinned and the client's presented.
  * A node with no file on disk is played by an in-memory handle on the test's thread, a stream node by
  * one whose bytes the test sends as it goes.
+ *
+ * And the `ems-files` service of a booted EiN, whose threads are started from the staged copies.
  */
 
 import { createHmac } from 'node:crypto';
 import tls from 'node:tls';
 import { assert, assertEquals, assertRejects } from '@std/assert';
 import type { ResourceHandleIf } from '@ein/client';
+import { createTestContext } from '@ein/testing';
 import { SFTP, STATUS_CODE } from 'ssh2';
 import { makeTls, SERVER_NAME } from '../lib/files-cert.ts';
 import { FilesServer } from '../lib/files-server.ts';
 import { filesState, forRequest, grant, lookup } from '../lib/files.ts';
 
 const EMS_URL = 'http://ems.test:8181';
+
+const testCtx = createTestContext({ modules: ['ems'], boot: true });
 
 /** The VFS as `grant` asks it: a node's disk path, none for a db-tier node, or no node at all; `streams` are stream nodes. */
 const vfsOf = (physical: Record<string, string | undefined>, streams: string[] = []) =>
@@ -524,3 +529,31 @@ for (const overTls of [false, true]) {
     },
   });
 }
+
+Deno.test({ name: 'the ems-files service serves, its threads started from the staged copies', sanitizeResources: false, sanitizeOps: false }, async () => {
+  await testCtx.setup();
+  try {
+    const admin = await testCtx.server.createShellClient();
+    const free = Deno.listen({ port: 0 });
+    const { port } = free.addr as Deno.NetAddr;
+    free.close();
+    const address = `ein.test:${port}`;
+    await admin.execString(`config set CFG_EMS_FILES_PORT ${port} && config set CFG_EMS_FILES_ADDRESS ${address}`);
+    // The service publishes its endpoint in this process once it listens.
+    const published = () => [...filesState().endpoints.values()].find((endpoint) => endpoint.address === address);
+    for (let tries = 0; !published(); tries++) {
+      assert(tries < 600, 'ems-files never listened');
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    const { sftp, end } = await connectPlain(port, published()!.secret!);
+    try {
+      // Answered by a session thread.
+      assert(((await sftp.stat('/')).mode ?? 0) & 0o040000);
+    } finally {
+      end();
+    }
+    admin.close();
+  } finally {
+    await testCtx.teardown();
+  }
+});

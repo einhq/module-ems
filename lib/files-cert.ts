@@ -5,8 +5,7 @@
  * the name against (subjectAltName).
  */
 
-/** A certificate and its private key, both PEM. */
-export type Pem = { cert: string; key: string };
+import type { Pem } from './files-listen.ts';
 
 /** The server's certificate, which EMS pins, and the one client certificate it accepts. */
 type FilesTls = { server: Pem; client: Pem };

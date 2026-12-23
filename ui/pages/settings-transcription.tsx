@@ -141,6 +141,7 @@ export default function TranscriptionSettings() {
             <Select
               aria-label='Language spoken'
               searchable
+              nothingFoundMessage='No language by that name'
               allowDeselect={false}
               data={[
                 { value: DETECT, label: 'Detected in each recording' },

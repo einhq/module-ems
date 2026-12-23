@@ -489,6 +489,23 @@ Deno.test("a command calls the instance CFG_EMS_INSTANCE names, with its key, an
   }
 });
 
+Deno.test("a video's transcode asks only for the options named", async () => {
+  const stub = startStubEms({
+    ops: {
+      'video.transcode': { result: { width: 720, height: 576, duration: 9, bytes: 1, video_codec: 'av1', audio_codec: null }, producer: 'ffmpeg/9/av1_nvenc/opencl+steady/1' },
+    },
+  });
+  try {
+    const cmd = withInstances({ CFG_EMS_URL: stub.url }, {});
+    await transcodeVideo(cmd, '/f/a.dv', { output: '/f/a.mp4' });
+    const made = await transcodeVideo(cmd, '/f/a.dv', { output: '/f/a.mp4', deinterlace: 'auto', denoise: 0.4, steady: true });
+    assertEquals(made.producer, 'ffmpeg/9/av1_nvenc/opencl+steady/1');
+    assertEquals(stub.requests.map((r) => r.body?.video), [{}, { deinterlace: 'auto', denoise: 0.4, steady: true }]);
+  } finally {
+    await stub.close();
+  }
+});
+
 Deno.test("a second instance's refusal is not the source's: the work goes back for another", async () => {
   const laptop = startStubEms({ ops: { 'video.transcode': { error: { code: 'refused', message: 'over the CPU budget', permanent: true }, status: 422 } } });
   try {

@@ -1,6 +1,6 @@
 /**
- * The MP4 a browser hands a screen near it, made from a stream node of fragmented MP4 as one reader
- * reads it: its header saying the stream lasts a while (`declared`), its fragments with their clock
+ * The MP4 for a screen near a browser, made from a stream node of fragmented MP4 as one reader
+ * reads it: its header saying the stream lasts a while (`declared`) where asked, its fragments with their clock
  * starting at 0, and at once the fragments since the keyframe it joined at, filled out to a second
  * and to Chrome's next read (`quickStart`), so that Chrome has its metadata at once and offers the
  * screen.
@@ -19,8 +19,8 @@ const GATHER_MS = 30;
 
 const isFragment = (piece: Piece): boolean => piece.bytes.length >= 8 && String.fromCharCode(...piece.bytes.subarray(4, 8)) === 'moof';
 
-/** The stream `handle` reads, for a screen near a browser, saying it lasts `seconds`; cancelling it closes the handle. */
-export const screenMp4 = (handle: ReadHandle, seconds: number): ReadableStream<Uint8Array> => {
+/** The stream `handle` reads, for a screen near a browser, saying it lasts `seconds` when given and no length without; cancelling it closes the handle. */
+export const screenMp4 = (handle: ReadHandle, seconds?: number): ReadableStream<Uint8Array> => {
   const splitter = new Mp4Splitter();
   const queue: Piece[] = [];
   let ended = false;
@@ -59,7 +59,7 @@ export const screenMp4 = (handle: ReadHandle, seconds: number): ReadableStream<U
     const fragments = [key.bytes];
     while (queue.length && isFragment(queue[0])) fragments.push(queue.shift()!.bytes);
     const base = videoTime(header!, fragments[0]);
-    const { start, shift } = quickStart(declared(header!, seconds), fragments.map((fragment) => rebased(fragment, base)));
+    const { start, shift } = quickStart(seconds === undefined ? header! : declared(header!, seconds), fragments.map((fragment) => rebased(fragment, base)));
     return { start, base: new Map([...base].map(([track, value]) => [track, value - (shift.get(track) ?? 0)])) };
   };
 

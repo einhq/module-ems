@@ -163,6 +163,15 @@ Deno.test({ name: 'page-stream', sanitizeResources: false, sanitizeOps: false },
       assertEquals(new TextDecoder().decode(held.subarray(4, 8)), 'ftyp');
       assertStringIncludes(new TextDecoder('latin1').decode(held), 'mehd');
       assertEquals(startEnds()! % (32 * 1024), 0);
+
+      // The one Google's Cast script gives a screen, which is not signed in: a video, of no length.
+      const live = await fetch(`${baseUrl}${stream.live}`);
+      assertEquals([live.status, live.headers.get('content-type')], [200, 'video/mp4']);
+      const liveReader = live.body!.getReader();
+      const { value: header } = await liveReader.read();
+      await liveReader.cancel();
+      assertEquals(new TextDecoder().decode(header!.subarray(4, 8)), 'ftyp');
+      assertEquals(new TextDecoder('latin1').decode(header!).includes('mehd'), false);
       await mp4.close();
     });
 

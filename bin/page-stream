@@ -14,8 +14,8 @@
  * is: the stream nodes `<path>.mp4` (fragmented MP4, for a Cast player)
  * and `<path>.ts` (MPEG-TS, for a DLNA screen), the caller's alone, which a screen reads with a file
  * ticket; and `remote` (an MP4 whose header says it lasts a day, which Chrome hands a screen near
- * it) and the live HLS playlist `hls` (which Safari hands an AirPlay screen), which anyone with the
- * path reads without signing in. It stops on `stop`, and by itself once nobody has read it for its
+ * it), the live HLS playlist `hls` (which Safari hands an AirPlay screen) and `live` (the MP4 with no
+ * length, which Google's Cast script gives a screen), which anyone with the path reads without signing in. It stops on `stop`, and by itself once nobody has read it for its
  * idle seconds (20 unless `--idle`). `list`
  * shows the caller's streams, an administrator's everyone's; `stop` takes the caller's own, or for an
  * administrator anyone's. `press` presses keys in the page, in turn, as someone at it would
@@ -69,7 +69,7 @@ const pageStream = async (cmd: Command): CmdReturn => {
         idle: number(flags.idle, 'idle'),
       });
       if (cmd.json) await cmd.writeJSON(stream satisfies PageStream);
-      else await cmd.writeLn(`${stream.id}  ${stream.route}  ${stream.path}.mp4  ${stream.path}.ts  ${stream.remote}  ${stream.hls}`);
+      else await cmd.writeLn(`${stream.id}  ${stream.route}  ${stream.path}.mp4  ${stream.path}.ts  ${stream.remote}  ${stream.hls}  ${stream.live}`);
       return 0;
     }
 
@@ -167,7 +167,7 @@ pageStream.spec = {
     `page-stream message page-3f2a9c41d07b5e18 '{"seek":80}'`,
   ],
   returns:
-    'start: id, path (its stream nodes <path>.mp4 and <path>.ts), remote (the MP4 for a screen near a browser), hls (the live HLS playlist), route, uid and startedAt; list: those with state, readers (of its stream nodes) and encoder; stop, press: ok; state: what the page says it shows, or null; message: ok and whether the page took it.',
+    'start: id, path (its stream nodes <path>.mp4 and <path>.ts), remote (the MP4 for a screen near a browser), hls (the live HLS playlist), live (the endless MP4 for a Cast screen), route, uid and startedAt; list: those with state, readers (of its stream nodes) and encoder; stop, press: ok; state: what the page says it shows, or null; message: ok and whether the page took it.',
 };
 
 export default pageStream;

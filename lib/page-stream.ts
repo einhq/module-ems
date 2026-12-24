@@ -9,8 +9,8 @@
  * unguessable `/live/<id>/` the forms a browser hands a screen near it, made from the nodes:
  * `screen.mp4`, the MP4 with its clock at 0, a header that says it lasts a day and a second of it at
  * once, which Chrome hands a Cast screen (it hands none an endless MP4, which it counts as long as
- * it has read, nor HLS on Android), and the live HLS `index.m3u8`, which Safari hands an AirPlay
- * screen. The stream carries the page's sound; keys pressed for it reach the page
+ * it has read, nor HLS on Android), `live.mp4`, the same with no length, which Google's Cast script
+ * gives a screen as live, and the live HLS `index.m3u8`, which Safari hands an AirPlay screen. The stream carries the page's sound; keys pressed for it reach the page
  * (`pressPageStream`), which says what it shows (`pageStreamState`) and takes messages
  * (`tellPageStream`). It stops when it is stopped, and on its own once neither node has had a
  * reader for its idle seconds.
@@ -43,13 +43,14 @@ type PageStreamOptions = {
 
 /**
  * A page streamed: its stream nodes (`<path>.mp4`, `<path>.ts`, read as its owner reads them), the
- * MP4 for a screen near a browser (`remote`) and the playlist (`hls`), what it shows, and for whom.
+ * MP4 for a screen near a browser (`remote`), the endless one (`live`) and the playlist (`hls`), what it shows, and for whom.
  */
 export type PageStream = {
   id: string;
   path: string;
   remote: string;
   hls: string;
+  live: string;
   route: string;
   uid: number;
   startedAt: number;
@@ -84,7 +85,7 @@ const KEY = Symbol.for('ein.ems.page-streams');
 /** The streams this process serves, by id: one map whichever copy of this file a command loaded. */
 const held = (): Map<string, Held> => ((globalThis as Record<symbol, unknown>)[KEY] ??= new Map<string, Held>()) as Map<string, Held>;
 
-const visible = ({ id, path, remote, hls, route, uid, startedAt }: Held): PageStream => ({ id, path, remote, hls, route, uid, startedAt });
+const visible = ({ id, path, remote, hls, live, route, uid, startedAt }: Held): PageStream => ({ id, path, remote, hls, live, route, uid, startedAt });
 
 /** How long the MP4 for a screen near a browser says it lasts: a day, in seconds. */
 const REMOTE_SECONDS = 86_400;
@@ -215,15 +216,16 @@ export const startPageStream = async (cmd: Command, route: string, opts: PageStr
   }
   const hls = new LiveHls(() => vfs.open(own, `${stem}.ts`, { mode: 'r' }));
   const files = devices.serveFiles(async (name): Promise<ServedFile | undefined> => {
-    if (name !== 'screen.mp4') return await hls.get(name);
+    if (name !== 'screen.mp4' && name !== 'live.mp4') return await hls.get(name);
     const handle = await vfs.open(own, `${stem}.mp4`, { mode: 'r' });
-    return { body: screenMp4(handle, REMOTE_SECONDS), type: 'video/mp4' };
+    return { body: screenMp4(handle, name === 'screen.mp4' ? REMOTE_SECONDS : undefined), type: 'video/mp4' };
   });
   const stream: Held = {
     id,
     path: stem,
     remote: `${files.path}/screen.mp4`,
     hls: `${files.path}/index.m3u8`,
+    live: `${files.path}/live.mp4`,
     route,
     uid: access.uid,
     startedAt: Date.now(),

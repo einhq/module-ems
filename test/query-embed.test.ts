@@ -4,7 +4,7 @@
  */
 
 import { assertEquals, assertRejects } from '@std/assert';
-import type { Command } from '@ein/client';
+import { type Command, NodeNotFoundError } from '@ein/client';
 import { EmsError, EmsUnavailableError } from '../lib/client.ts';
 import { embedQuery } from '../lib/text-embedding.ts';
 import { startStubEms } from './stub-ems.ts';
@@ -17,7 +17,7 @@ const makeCmd = (url: string) =>
     env: { CFG_EMS_URL: url },
     access: {},
     interrupted: false,
-    sys: { vfs: { open: () => Promise.reject(new Error('no such node')), children: () => Promise.reject(new Error('no such node')) } },
+    sys: { vfs: { open: () => Promise.reject(new NodeNotFoundError('stub')), children: () => Promise.reject(new NodeNotFoundError('stub')) } },
   }) as unknown as Command & { interrupted: boolean };
 
 const vectorOf = (bytes: Uint8Array): number[] => JSON.parse(new TextDecoder().decode(bytes));

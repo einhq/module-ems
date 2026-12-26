@@ -9,10 +9,11 @@
  */
 
 import { assert, assertAlmostEquals, assertEquals, assertRejects, assertStringIncludes } from '@std/assert';
-import { type Command, STEP_EXIT_TEMPORARY } from '@ein/client';
+import { type Command, NodeNotFoundError, STEP_EXIT_TEMPORARY } from '@ein/client';
 import type { DetectVideoFacesResult } from '../lib/client.ts';
 import {
   activeSpeakers,
+  apiAtLeast,
   clipBody,
   deleteWatch,
   detectFaces,
@@ -53,7 +54,7 @@ import { startStubEms } from './stub-ems.ts';
 const makeCmd = (env: Record<string, string>, interrupted = false) => {
   const stderr: string[] = [];
   const progress: number[] = [];
-  const noNode = () => Promise.reject(new Error('not a node'));
+  const noNode = () => Promise.reject(new NodeNotFoundError('stub'));
   const cmd = {
     env,
     access: {},
@@ -200,6 +201,10 @@ Deno.test('the speech ops map EMS shapes onto the client types', async () => {
   }
 });
 
+Deno.test('apiAtLeast compares versions, and what is no version is never late enough', () => {
+  assertEquals(['0.6.12', '0.6.13', '0.7.0', '0.6.9', '', undefined, 'x'].map((api) => apiAtLeast(api, '0.6.12')), [true, true, true, false, false, false, false]);
+});
+
 Deno.test('detectVideoFaces sends the sampling and the gate, says how far EMS has come, and keeps the answer as EMS gave it', async () => {
   const face = {
     appearances: [[0.5, 9.5]] as [number, number][],
@@ -210,14 +215,14 @@ Deno.test('detectVideoFaces sends the sampling and the gate, says how far EMS ha
     embedding: [0.6, 0.8],
     track: [[4, 0.4, 0.2, 0.1, 0.18]] as [number, number, number, number, number][],
   };
-  const result: Omit<DetectVideoFacesResult, 'producer'> = { frame: { width: 1920, height: 1080 }, duration: 63.2, interval: 1, samples: 63, faces: [face] };
+  const result: Omit<DetectVideoFacesResult, 'producer' | 'api'> = { frame: { width: 1920, height: 1080 }, duration: 63.2, interval: 1, samples: 63, faces: [face] };
   const stub = startStubEms({
-    ops: { 'faces.detect_video': { result, producer: 'detector+recogniser' } },
+    ops: { 'faces.detect_video': { result, producer: 'detector+recogniser', meta: { api: '0.6.12' } } },
     progress: { 'faces.detect_video': ['detect', { phase: 'detect', fraction: 0.4 }, { phase: 'detect', fraction: 0.9 }] },
   });
   try {
     const { cmd, progress } = makeCmd({ CFG_EMS_URL: stub.url });
-    assertEquals(await detectVideoFaces(cmd, '/f/a.mp4', 90, true, { minSize: 0.02, minConfidence: 0.7 }), { ...result, producer: 'detector+recogniser' });
+    assertEquals(await detectVideoFaces(cmd, '/f/a.mp4', 90, true, { minSize: 0.02, minConfidence: 0.7 }), { ...result, producer: 'detector+recogniser', api: '0.6.12' });
     assertEquals(stub.requests[0].body, { file: { path: '/f/a.mp4', angle: 90, mirror: true }, min_size: 0.02, min_confidence: 0.7 });
     assertEquals(progress, [0.4, 0.9], 'how much is done reaches the command');
   } finally {
@@ -456,12 +461,12 @@ const withInstances = (env: Record<string, string>, nodes: Record<string, Record
   const { cmd } = makeCmd(env);
   const at = (path: string) => nodes[path.replace('/etc/ems.d/', '')];
   (cmd as unknown as { sys: { vfs: Record<string, unknown> } }).sys.vfs = {
-    stat: () => Promise.reject(new Error('not a node')),
+    stat: () => Promise.reject(new NodeNotFoundError('stub')),
     children: (_access: unknown, path: string) =>
-      path === '/etc/ems.d' ? Promise.resolve(Object.keys(nodes).map((name) => ({ name }))) : Promise.reject(new Error('not a node')),
+      path === '/etc/ems.d' ? Promise.resolve(Object.keys(nodes).map((name) => ({ name }))) : Promise.reject(new NodeNotFoundError('stub')),
     open: (_access: unknown, path: string) => {
       const node = at(path);
-      if (!node) return Promise.reject(new Error('not a node'));
+      if (!node) return Promise.reject(new NodeNotFoundError('stub'));
       return Promise.resolve({ readable: new Response(JSON.stringify(node)).body, close: () => Promise.resolve() });
     },
   };

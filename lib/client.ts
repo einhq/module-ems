@@ -25,6 +25,7 @@
  * There is no in-process fallback: the models are not in this image.
  */
 
+import { greaterOrEqual, parse, tryParse } from '@std/semver';
 import type { Command } from '@ein/client';
 import type { EmsCapabilities, EmsDegradation } from '@ems/api';
 import { STEP_EXIT_INPUT, STEP_EXIT_TEMPORARY } from '@ein/client';
@@ -133,7 +134,7 @@ type VideoFace = {
   track: [number, number, number, number, number][];
 };
 
-/** `interval` is the spacing EMS sampled at, longer than asked for a long video; `producer` as `detectFaces`'. */
+/** `interval` is the spacing EMS sampled at, longer than asked for a long video; `producer` as `detectFaces`'; `api` the EMS release that answered. */
 export type DetectVideoFacesResult = {
   frame: { width: number; height: number };
   duration: number | null;
@@ -141,6 +142,7 @@ export type DetectVideoFacesResult = {
   samples: number;
   faces: VideoFace[];
   producer: string;
+  api: string;
 };
 
 /**
@@ -545,6 +547,14 @@ const call = async (cmd: Command, op: string, body: Record<string, unknown>, opt
 
 const producerOf = (answer: Answer): string => (typeof answer.meta?.producer === 'string' ? answer.meta.producer : '');
 
+const apiOf = (answer: Answer): string => (typeof answer.meta?.api === 'string' ? answer.meta.api : '');
+
+/** Whether `api`, a version EMS answered with or one kept beside its answer, is `least` or later; false for anything that is no version. */
+export const apiAtLeast = (api: unknown, least: string): boolean => {
+  const version = typeof api === 'string' ? tryParse(api) : undefined;
+  return version !== undefined && greaterOrEqual(version, parse(least));
+};
+
 const fileRef = (path: string, angle = 0, mirror = false): Record<string, unknown> => ({ path, angle, mirror });
 
 /**
@@ -713,7 +723,7 @@ export const detectVideoFaces = async (
   if (opts.minSize !== undefined) body.min_size = opts.minSize;
   if (opts.minConfidence !== undefined) body.min_confidence = opts.minConfidence;
   const raw = await request(cmd, 'faces.detect_video', body, { onProgress: opts.onProgress, stream: true });
-  return { ...(raw.result as Omit<DetectVideoFacesResult, 'producer'>), producer: producerOf(raw) };
+  return { ...(raw.result as Omit<DetectVideoFacesResult, 'producer' | 'api'>), producer: producerOf(raw), api: apiOf(raw) };
 };
 
 type EmbedImageOptions = EmbedTextOptions & {

@@ -13,7 +13,7 @@
 import { createHmac } from 'node:crypto';
 import tls from 'node:tls';
 import { assert, assertEquals, assertRejects } from '@std/assert';
-import type { ResourceHandleIf } from '@ein/client';
+import { NodeNotFoundError, type ResourceHandleIf } from '@ein/client';
 import { createTestContext } from '@ein/testing';
 import { SFTP, STATUS_CODE } from 'ssh2';
 import { makeTls, SERVER_NAME } from '../lib/files-cert.ts';
@@ -31,9 +31,9 @@ const vfsOf = (physical: Record<string, string | undefined>, streams: string[] =
     sys: {
       vfs: {
         get: (_access: unknown, path: string) =>
-          path in physical || streams.includes(path) ? Promise.resolve({ type: streams.includes(path) ? 'stream' : 'file' }) : Promise.reject(new Error('not a node')),
+          path in physical || streams.includes(path) ? Promise.resolve({ type: streams.includes(path) ? 'stream' : 'file' }) : Promise.reject(new NodeNotFoundError('stub')),
         stat: (_access: unknown, path: string) =>
-          path in physical || streams.includes(path) ? Promise.resolve({ path: physical[path] }) : Promise.reject(new Error('not a node')),
+          path in physical || streams.includes(path) ? Promise.resolve({ path: physical[path] }) : Promise.reject(new NodeNotFoundError('stub')),
       },
     },
   }) as never;

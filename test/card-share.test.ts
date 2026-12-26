@@ -4,7 +4,7 @@
  */
 
 import { assertEquals, assertRejects } from '@std/assert';
-import type { Command } from '@ein/client';
+import { type Command, NodeNotFoundError } from '@ein/client';
 import type { EmsCapabilities } from '@ems/api';
 import { cardShareSetting, keepCardShare } from '@ems/card-share';
 import { EmsError, generations, setCardShare } from '@ems/client';
@@ -13,7 +13,7 @@ import { startStubEms } from './stub-ems.ts';
 
 /** A Command with `env` and a VFS that holds nothing. */
 const makeCmd = (env: Record<string, string>) => {
-  const noNode = () => Promise.reject(new Error('not a node'));
+  const noNode = () => Promise.reject(new NodeNotFoundError('stub'));
   return { env, access: {}, sys: { vfs: { stat: noNode, open: noNode, children: noNode, get: noNode } } } as unknown as Command;
 };
 
